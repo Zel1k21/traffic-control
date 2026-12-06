@@ -1,8 +1,12 @@
 use traffic_control::{
+    controller::{
+        Controller,
+        adaptive::{AdaptiveConfig, AdaptiveController},
+        fixed_time::{FixedTimeConfig, FixedTimeController},
+    },
     domain::{
         direction::Direction,
-        intersection::{Intersection, IntersectionConfig},
-        traffic_light::Action,
+        intersection::{Intersection, IntersectionConfig, IntersectionStats},
     },
     simulation::{
         generator::TrafficGenerator,
@@ -10,13 +14,8 @@ use traffic_control::{
     },
 };
 
-fn main() {
-    let mut intersection = Intersection::new(IntersectionConfig::four_way());
-
-    let duration = 3600;
-    let seed = 42;
-    let mut generator = TrafficGenerator::new(seed);
-    let profiles: Vec<TrafficProfile> = intersection
+fn create_profiles(intersection: &Intersection) -> Vec<TrafficProfile> {
+    intersection
         .lanes()
         .iter()
         .map(|lane| match lane.direction {
@@ -30,30 +29,45 @@ fn main() {
                 vec![TrafficInterval::new(2400, 3000, 2.0)],
             ),
         })
-        .collect();
+        .collect()
+}
+
+fn run_simulation(
+    controller: &mut dyn Controller,
+    config: IntersectionConfig,
+    duration: u64,
+    seed: u64,
+) -> IntersectionStats {
+    let mut intersection = Intersection::new(config);
+
+    let mut generator = TrafficGenerator::new(seed);
+
+    let profiles = create_profiles(&intersection);
+
+    controller.reset();
+
     for _ in 0..duration {
         let state = intersection.state();
-        let arrivals = generator.generate_at(&profiles, state.time, Intersection::DT);
-        let action = if state.phase.is_green() && state.phase_elapsed >= 29 {
-            Action::Switch
-        } else {
-            Action::Hold
-        };
-        let result = intersection.step(&arrivals, action);
 
-        if result.time % 60 == 0 {
-            println!(
-                "Time: {:4}s | Phase: {:22?} | Queues: {:?}",
-                result.time, result.phase_after, result.queues,
-            );
-        }
+        let action = controller.decide(&state);
+
+        let arrivals = generator.generate_at(&profiles, state.time, Intersection::DT);
+
+        intersection.step(&arrivals, action);
     }
 
     let stats = intersection.stats();
 
-    println!("\n=== Simulation results ===");
+    assert_eq!(
+        stats.total_arrived,
+        stats.total_departed + stats.remaining_vehicles
+    );
 
-    println!("Seed: {}", generator.seed());
+    stats
+}
+
+fn print_stats(name: &str, stats: &IntersectionStats) {
+    println!("\n=== {} ===", name);
 
     println!("Simulation time: {} s", stats.elapsed_time);
 
@@ -70,9 +84,53 @@ fn main() {
     println!("Maximum queue: {} vehicles", stats.max_queue);
 
     println!("Throughput: {:.2} vehicles/hour", stats.throughput);
+}
 
-    assert_eq!(
-        stats.total_arrived,
-        stats.total_departed + stats.remaining_vehicles
-    );
+fn main() {
+    let config = IntersectionConfig::four_way();
+
+    let duration = 3600;
+    let seed = 42;
+
+    let mut fixed_controller = FixedTimeController::new(FixedTimeConfig {
+        north_south_green: 30,
+        east_west_green: 30,
+    });
+
+    let mut adaptive_controller = AdaptiveController::new(AdaptiveConfig {
+        min_green: 10,
+        max_green: 60,
+        queue_threshold: 3,
+    });
+
+    let fixed_stats = run_simulation(&mut fixed_controller, config.clone(), duration, seed);
+
+    let adaptive_stats = run_simulation(&mut adaptive_controller, config, duration, seed);
+
+    assert_eq!(fixed_stats.total_arrived, adaptive_stats.total_arrived);
+
+    print_stats(fixed_controller.name(), &fixed_stats);
+
+    print_stats(adaptive_controller.name(), &adaptive_stats);
+
+    println!("\n=== Comparison ===");
+
+    if fixed_stats.total_delay > 0.0 {
+        let delay_reduction = (fixed_stats.total_delay - adaptive_stats.total_delay)
+            / fixed_stats.total_delay
+            * 100.0;
+
+        println!("Delay reduction: {:.2}%", delay_reduction);
+    } else {
+        println!("Delay reduction: N/A");
+    }
+
+    if fixed_stats.throughput > 0.0 {
+        let throughput_change =
+            (adaptive_stats.throughput - fixed_stats.throughput) / fixed_stats.throughput * 100.0;
+
+        println!("Throughput change: {:.2}%", throughput_change);
+    } else {
+        println!("Throughput change: N/A");
+    }
 }
