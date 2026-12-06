@@ -1,40 +1,44 @@
-use traffic_control::domain::{
-    intersection::{Intersection, IntersectionConfig},
-    traffic_light::Action,
+use traffic_control::{
+    domain::{
+        direction::Direction,
+        intersection::{Intersection, IntersectionConfig},
+        traffic_light::Action,
+    },
+    simulation::{
+        generator::TrafficGenerator,
+        profile::{TrafficInterval, TrafficProfile},
+    },
 };
 
 fn main() {
     let mut intersection = Intersection::new(IntersectionConfig::four_way());
 
     let duration = 3600;
+    let seed = 42;
+    let mut generator = TrafficGenerator::new(seed);
+    let profiles: Vec<TrafficProfile> = intersection
+        .lanes()
+        .iter()
+        .map(|lane| match lane.direction {
+            Direction::North | Direction::South => TrafficProfile::new(
+                lane.arrival_rate(),
+                vec![TrafficInterval::new(600, 1800, 1.5)],
+            ),
 
-    let arrival_rates = intersection.arrival_rates();
-
-    let mut arrival_credits = vec![0.0; intersection.lane_count()];
-
+            Direction::East | Direction::West => TrafficProfile::new(
+                lane.arrival_rate(),
+                vec![TrafficInterval::new(2400, 3000, 2.0)],
+            ),
+        })
+        .collect();
     for _ in 0..duration {
-        let arrivals: Vec<u64> = arrival_credits
-            .iter_mut()
-            .zip(arrival_rates.iter())
-            .map(|(credit, &rate)| {
-                *credit += rate * Intersection::DT;
-
-                let count = credit.floor() as u64;
-
-                *credit -= count as f64;
-
-                count
-            })
-            .collect();
-
         let state = intersection.state();
-
+        let arrivals = generator.generate_at(&profiles, state.time, Intersection::DT);
         let action = if state.phase.is_green() && state.phase_elapsed >= 29 {
             Action::Switch
         } else {
             Action::Hold
         };
-
         let result = intersection.step(&arrivals, action);
 
         if result.time % 60 == 0 {
@@ -48,6 +52,8 @@ fn main() {
     let stats = intersection.stats();
 
     println!("\n=== Simulation results ===");
+
+    println!("Seed: {}", generator.seed());
 
     println!("Simulation time: {} s", stats.elapsed_time);
 
