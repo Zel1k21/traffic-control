@@ -4,6 +4,7 @@ use super::{
     phase::Phase,
     traffic_light::{Action, TrafficLight, TrafficLightConfig},
 };
+use serde::{Deserialize, Serialize};
 
 // Lane configuration
 #[derive(Debug, Clone, Copy)]
@@ -61,13 +62,13 @@ impl Default for IntersectionConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LaneState {
     pub direction: Direction,
     pub queue: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IntersectionState {
     pub time: u64,
     pub lanes: Vec<LaneState>,
@@ -75,7 +76,7 @@ pub struct IntersectionState {
     pub phase_elapsed: u32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StepResult {
     pub time: u64,
     pub phase_before: Phase,

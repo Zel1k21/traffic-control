@@ -1,4 +1,5 @@
 use super::direction::Direction;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signal {
@@ -7,7 +8,7 @@ pub enum Signal {
     Green,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Phase {
     NorthSouthGreen,
     NorthSouthYellow,
