@@ -1,5 +1,6 @@
 pub mod adaptive;
 pub mod fixed_time;
+pub mod q_learning;
 
 use crate::domain::{intersection::IntersectionState, traffic_light::Action};
 

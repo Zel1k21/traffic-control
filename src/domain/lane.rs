@@ -68,8 +68,7 @@ impl Lane {
         if self.queue == 0 {
             self.discharge_credit = 0.0
         };
-
-        return departed;
+        departed
     }
 
     pub fn update_delay(&mut self, dt: f64) {
